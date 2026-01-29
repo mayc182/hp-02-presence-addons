@@ -1,0 +1,75 @@
+{
+  "id": "ld2450_generic",
+  "schemaVersion": "1.0",
+  "label": "Generic LD2450 (ESPHome)",
+  "model": "LD2450 (generic)",
+  "manufacturer": "ESPHome",
+  "iconUrl": "./icons/devices/ld2450_generic.png",
+  "capabilities": {
+    "tracking": true,
+    "zones": false,
+    "exclusionZones": false,
+    "entryZones": false,
+    "distanceOnlyTracking": false,
+    "environmental": false,
+    "sensors": {
+      "mmwavePresence": true
+    }
+  },
+  "limits": {
+    "maxZones": 0,
+    "maxRangeMeters": 50,
+    "fieldOfViewDegrees": 120
+  },
+  "services": {},
+  "entities": {
+    "presence": {
+      "template": "binary_sensor.${name}_occupancy",
+      "category": "sensor",
+      "subcategory": "presence",
+      "label": "Occupancy",
+      "required": false
+    },
+    "mmwave": {
+      "template": "binary_sensor.${name}_mmwave",
+      "category": "sensor",
+      "subcategory": "presence",
+      "label": "mmWave",
+      "required": false
+    },
+    "distance": {
+      "template": "sensor.${name}_mmwave_target_distance",
+      "category": "tracking",
+      "property": "distance",
+      "required": false
+    },
+    "speed": {
+      "template": "sensor.${name}_mmwave_target_speed",
+      "category": "tracking",
+      "property": "speed",
+      "required": false
+    },
+    "energy": {
+      "template": "sensor.${name}_mmwave_target_energy",
+      "category": "tracking",
+      "property": "energy",
+      "required": false
+    },
+    "targetCount": {
+      "template": "sensor.${name}_mmwave_target_count",
+      "category": "tracking",
+      "property": "targetCount",
+      "required": false
+    }
+  },
+  "entityMap": {
+    "presenceEntity": "binary_sensor.${name}_occupancy",
+    "mmwaveEntity": "binary_sensor.${name}_mmwave",
+    "distanceEntity": "sensor.${name}_mmwave_target_distance",
+    "speedEntity": "sensor.${name}_mmwave_target_speed",
+    "energyEntity": "sensor.${name}_mmwave_target_energy",
+    "targetCountEntity": "sensor.${name}_mmwave_target_count",
+    "zoneConfigEntities": null,
+    "settingsEntities": {}
+  }
+}

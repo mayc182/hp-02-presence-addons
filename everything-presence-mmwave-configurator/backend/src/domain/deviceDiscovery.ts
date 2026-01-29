@@ -26,16 +26,18 @@ const normalizeManufacturer = (value: unknown): string => {
 
 export class DeviceDiscoveryService {
   private readonly readTransport: IHaReadTransport;
+  // Keep explicit vendor filters for backwards compatibility, but also
+  // allow detection of any ESPHome device that exposes mmWave-related entities
   private readonly manufacturerFilters = [
-    'EverythingSmartTechnology',        // EP Lite format (no spaces)
-    'Everything Smart Technology',      // EP1 format (with spaces)
+    'EverythingSmartTechnology', // EP Lite format (no spaces)
+    'Everything Smart Technology', // EP1 format (with spaces)
   ];
 
   constructor(readTransport: IHaReadTransport) {
     this.readTransport = readTransport;
   }
 
-  private async getEntityNamePrefixForDevice(deviceId: string): Promise<string | undefined> {
+  private async getEntityNamePrefixForDevice(deviceId: string): Promise<{ prefix?: string; hasMmwave: boolean }> {
     try {
       // Get entity registry to find entities for this device
       const entityRegistry = await this.readTransport.listEntityRegistry();
@@ -181,12 +183,16 @@ export class DeviceDiscoveryService {
           ''
         );
 
-        return prefix;
+        // Detect whether the device exposes mmWave/target entities.
+        const mmwavePattern = /_mmwave|_target_|_target\d|_distance|_speed|_target_count|mmwave|ld2450/i;
+        const hasMmwave = deviceEntities.some((e) => mmwavePattern.test(String(e.entity_id ?? '')));
+
+        return { prefix, hasMmwave };
       }
     } catch (error) {
       logger.warn({ error: (error as Error).message, deviceId }, 'Failed to get entity prefix for device');
     }
-    return undefined;
+    return { prefix: undefined, hasMmwave: false };
   }
 
   async discover(): Promise<DiscoveredDevice[]> {
@@ -212,32 +218,39 @@ export class DeviceDiscoveryService {
       }
     }
 
-    const filteredDevices = devices
-      .map((d: any) => ({
-        id: d.id as string,
-        name: (d.name_by_user as string) || (d.name as string) || 'Unnamed device',
-        manufacturer: normalizeManufacturer(d.manufacturer) || undefined,
-        model: d.model as string | undefined,
-        firmwareVersion: d.sw_version as string | undefined,
-        areaId: d.area_id as string | undefined,
-      }))
-      .filter((d) => {
-        const manufacturer = normalizeManufacturer(d.manufacturer).toLowerCase();
-        return this.manufacturerFilters.some(filter => manufacturer === filter.toLowerCase());
-      });
+    // Map devices to include basic info
+    const mappedDevices = devices.map((d: any) => ({
+      id: d.id as string,
+      name: (d.name_by_user as string) || (d.name as string) || 'Unnamed device',
+      manufacturer: normalizeManufacturer(d.manufacturer) || undefined,
+      model: d.model as string | undefined,
+      firmwareVersion: d.sw_version as string | undefined,
+      areaId: d.area_id as string | undefined,
+    }));
 
-    // Enrich with entity name prefix and area name
+    // Enrich devices with entity prefix and mmwave detection, then filter.
     const enrichedDevices = await Promise.all(
-      filteredDevices.map(async (device) => {
+      mappedDevices.map(async (device) => {
         const { areaId, ...rest } = device;
+        const { prefix, hasMmwave } = await this.getEntityNamePrefixForDevice(device.id);
         return {
           ...rest,
-          entityNamePrefix: await this.getEntityNamePrefixForDevice(device.id),
+          entityNamePrefix: prefix,
           areaName: areaId ? areaMap.get(areaId) : undefined,
-        };
+          hasMmwave,
+        } as any;
       })
     );
 
-    return enrichedDevices;
+    // Keep devices that either match legacy Everything Presence manufacturers
+    // or that expose mmWave-related entities (generic ESPHome mmwave devices).
+    const finalDevices = enrichedDevices.filter((d: any) => {
+      const manufacturer = normalizeManufacturer(d.manufacturer).toLowerCase();
+      const isLegacyVendor = this.manufacturerFilters.some((filter) => manufacturer === filter.toLowerCase());
+      return isLegacyVendor || d.hasMmwave;
+    });
+
+    // Strip internal helper flags before returning
+    return finalDevices.map(({ hasMmwave, ...rest }: any) => rest as DiscoveredDevice);
   }
 }
